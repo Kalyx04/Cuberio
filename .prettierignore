@@ -1,0 +1,5 @@
+node_modules
+**/node_modules
+**/dist
+package-lock.json
+restaurant_visual_platform_codex_brief.md
