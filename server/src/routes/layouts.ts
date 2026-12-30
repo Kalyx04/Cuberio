@@ -34,17 +34,29 @@ layoutsRouter.post('/', async (req, res, next) => {
 });
 layoutsRouter.put('/:id', async (req, res, next) => {
   try {
-    const parsed = layoutSchema.safeParse(req.body);
+    const expectedRevision = req.body?.expectedRevision;
+    if (!Number.isInteger(expectedRevision) || expectedRevision < 1)
+      return res.status(400).json({ error: 'expectedRevision is required' });
+    const { expectedRevision: _ignored, ...payload } = req.body;
+    const parsed = layoutSchema.safeParse(payload);
     if (!parsed.success)
       return res
         .status(400)
         .json({ error: 'Invalid layout', details: parsed.error.flatten() });
-    const item = await Layout.findByIdAndUpdate(
-      req.params.id,
-      { ...parsed.data, $inc: { revision: 1 } },
+    const item = await Layout.findOneAndUpdate(
+      { _id: req.params.id, revision: expectedRevision },
+      { $set: parsed.data, $inc: { revision: 1 } },
       { new: true, runValidators: true },
     );
-    if (!item) return res.status(404).json({ error: 'Layout not found' });
+    if (!item) {
+      const exists = await Layout.exists({ _id: req.params.id });
+      if (exists)
+        return res.status(409).json({ error: 'Layout revision conflict' });
+      return res.status(404).json({ error: 'Layout not found' });
+    }
+    if (item.revision !== expectedRevision + 1) {
+      return res.status(409).json({ error: 'Layout revision conflict' });
+    }
     return res.json(item);
   } catch (error) {
     next(error);

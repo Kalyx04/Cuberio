@@ -30,4 +30,10 @@ The API uses Nodemon to restart when server source, shared schemas, `.env`, or s
 - `POST /api/layouts`
 - `PUT /api/layouts/:id`
 
+The editor now lists layouts returned by `GET /api/layouts` and loads them
+through `GET /api/layouts/:id`. Updates send the revision they loaded; the API
+returns `409` when another save has changed that layout. Edited layouts
+autosave after about 1.5 seconds. When the API is offline, autosave writes the
+current draft to browser storage.
+
 The POC does not yet have authentication, restaurant membership checks, or tenant isolation. Do not deploy it with real restaurant data until those controls are implemented.

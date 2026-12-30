@@ -1,4 +1,9 @@
-import { configureStore, createSlice, type PayloadAction } from '@reduxjs/toolkit';
+import {
+  configureStore,
+  createSlice,
+  current,
+  type PayloadAction,
+} from '@reduxjs/toolkit';
 import type { CanvasObject } from '../../shared/layout';
 
 interface EditorState {
@@ -22,7 +27,7 @@ const initialState: EditorState = {
   future: [],
 };
 const commit = (state: EditorState) => {
-  state.history.push(structuredClone(state.objects));
+  state.history.push(structuredClone(current(state.objects)));
   if (state.history.length > 60) state.history.shift();
   state.future = [];
 };
@@ -37,7 +42,15 @@ const editor = createSlice({
     },
     updateObject(state, action: PayloadAction<Partial<CanvasObject> & { id: string }>) {
       const item = state.objects.find((o) => o.id === action.payload.id);
-      if (item) Object.assign(item, action.payload);
+      if (item) {
+        const changed = Object.entries(action.payload).some(
+          ([key, value]) => key !== 'id' && item[key as keyof CanvasObject] !== value,
+        );
+        if (changed) {
+          commit(state);
+          Object.assign(item, action.payload);
+        }
+      }
     },
     moveObject(state, action: PayloadAction<{ id: string; x: number; y: number }>) {
       commit(state);
@@ -57,7 +70,7 @@ const editor = createSlice({
       state.selectedId = action.payload;
     },
     setZoom(state, action: PayloadAction<number>) {
-      state.zoom = Math.max(0.25, Math.min(1.8, action.payload));
+      state.zoom = Math.max(0.12, Math.min(1.8, action.payload));
     },
     setPan(state, action: PayloadAction<{ x: number; y: number }>) {
       state.pan = action.payload;
@@ -71,7 +84,7 @@ const editor = createSlice({
     undo(state) {
       const previous = state.history.pop();
       if (previous) {
-        state.future.unshift(structuredClone(state.objects));
+        state.future.unshift(structuredClone(current(state.objects)));
         state.objects = previous;
         state.selectedId = null;
       }
@@ -79,7 +92,7 @@ const editor = createSlice({
     redo(state) {
       const next = state.future.shift();
       if (next) {
-        state.history.push(structuredClone(state.objects));
+        state.history.push(structuredClone(current(state.objects)));
         state.objects = next;
         state.selectedId = null;
       }

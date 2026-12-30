@@ -12,11 +12,20 @@
 - Persist logical coordinates; distinguish table business identity from its canvas representation.
 - Keep the product name undecided and use neutral identifiers.
 
+## Required code organization
+
+- Keep both the frontend and backend modular by feature/domain. This is a standing requirement for all new code and refactors.
+- Frontend code belongs in cohesive feature modules under `client/src/features/<feature>/`. Keep page composition, UI components, hooks/controllers, domain types, and API access in separate modules when they have distinct responsibilities. `App.tsx` should remain an application entry/composition point, not a home for an entire feature implementation.
+- Backend code belongs in cohesive domain modules under `server/src/modules/<domain>/`, with routing, request handling, business logic, persistence models, and validation separated where useful. Shared schemas and cross-app contracts belong in `shared/`.
+- Keep modules focused and make dependencies flow through explicit imports. Avoid monolithic components, route files, or services; split files when they own multiple unrelated responsibilities.
+- Before adding a feature, inspect the existing structure and extend the relevant module instead of placing unrelated feature code in a root component or catch-all file.
+
 ## Work started this session
 
 - Inspected the root: it initially contained only the product brief and no existing application code.
 - Added npm workspaces for `client` and `server`, Vite/React/TypeScript setup, Express API, environment validation, a Mongoose layout model, and shared Zod layout/object schemas.
 - Added an Architect page with object library, Konva stage, grid, zoom, pan gesture, selection, drag, transformer resize/rotate, inspector, Redux undo/redo, and draft save/publish controls. A browser-local draft fallback is available when the API cannot be reached.
+- Split the Architect frontend into feature modules for page orchestration, canvas viewport, object library, properties panel, and editor model/config; keep future frontend and backend work aligned with the modular code-organization rule above.
 - Added `README.md` with setup instructions and current API limitations.
 
 ## Current limitations / next work
