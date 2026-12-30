@@ -3,6 +3,7 @@ import express from 'express';
 import mongoose from 'mongoose';
 import { env } from './config.js';
 import { layoutsRouter } from './routes/layouts.js';
+import { polyhavenRouter } from './routes/polyhaven.js';
 
 const app = express();
 app.use(cors({ origin: env.CLIENT_ORIGIN }));
@@ -15,6 +16,7 @@ app.get('/api/health', (_req, res) =>
   }),
 );
 app.use('/api/layouts', layoutsRouter);
+app.use('/api/polyhaven', polyhavenRouter);
 app.use(
   (
     error: unknown,

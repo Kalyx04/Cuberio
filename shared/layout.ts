@@ -4,6 +4,8 @@ export const tableShapeSchema = z.enum(['ROUND', 'SQUARE', 'RECTANGLE']);
 export const canvasObjectSchema = z.object({
   id: z.string().min(1),
   type: z.enum(['TABLE', 'WALL', 'DOOR', 'WINDOW', 'ZONE']),
+  variant: z.string().optional(),
+  assetId: z.string().optional(),
   name: z.string().min(1),
   x: z.number().finite(),
   y: z.number().finite(),

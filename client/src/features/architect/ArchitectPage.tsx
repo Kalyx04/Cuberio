@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { Redo2, Save, Undo2 } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
 import type { CanvasObject } from '../../../../shared/layout';
+import type { PolyHavenAsset } from '../../../../shared/assets';
 import { actions, type AppDispatch, type RootState } from '../../store';
 import {
   api,
@@ -36,6 +37,16 @@ export function ArchitectPage() {
   const [saved, setSaved] = useState(true);
   const [toast, setToast] = useState('');
   const [spaceDown, setSpaceDown] = useState(false);
+  const [wallMode, setWallMode] = useState(false);
+  const [savedAssets, setSavedAssets] = useState<PolyHavenAsset[]>(() => {
+    try {
+      const saved = localStorage.getItem('cuberio-polyhaven-library');
+      return saved ? JSON.parse(saved) as PolyHavenAsset[] : [];
+    } catch { return []; }
+  });
+  useEffect(() => {
+    localStorage.setItem('cuberio-polyhaven-library', JSON.stringify(savedAssets));
+  }, [savedAssets]);
   useEffect(() => {
     const node = areaRef.current;
     if (!node) return;
@@ -98,6 +109,12 @@ export function ArchitectPage() {
     };
   }, [dispatch]);
   const add = (kind: ObjectKind, point?: { x: number; y: number }) => {
+    if (kind === 'WALL' && !point) {
+      setWallMode(true);
+      setToast('Wall tool selected · right-drag across the grid to draw');
+      window.setTimeout(() => setToast(''), 2200);
+      return;
+    }
     const d = objectDefaults[kind];
     const center = {
       x: (size.width / 2 - pan.x) / zoom,
@@ -111,12 +128,15 @@ export function ArchitectPage() {
       FLOOR_HEIGHT - d.height!,
       snapping,
     );
+    const actualType: CanvasObject['type'] = d.type ?? (kind === 'TABLE' || kind.startsWith('TABLE_') || kind === 'HIGH_TABLE' || kind === 'SOFA_TABLE' ? 'TABLE' : kind as CanvasObject['type']);
+    const isTable = actualType === 'TABLE';
     const object: CanvasObject = {
       id: createId(),
-      type: kind,
+      type: actualType,
+      ...(d.variant ? { variant: d.variant } : {}),
       name:
-        kind === 'TABLE'
-          ? `Table ${String(objects.filter((o) => o.type === 'TABLE').length + 1).padStart(2, '0')}`
+        isTable
+          ? `${d.name ?? 'Table'} ${String(objects.filter((o) => o.type === 'TABLE').length + 1).padStart(2, '0')}`
           : d.name!,
       x,
       y,
@@ -124,22 +144,47 @@ export function ArchitectPage() {
       height: d.height!,
       rotation: 0,
       fill: d.fill!,
-      ...(kind === 'TABLE'
+      ...(isTable
         ? {
-            shape: 'ROUND',
+            shape: d.shape ?? 'ROUND',
             tableNumber: String(
               objects.filter((o) => o.type === 'TABLE').length + 1,
             ).padStart(2, '0'),
-            capacity: 4,
+            ...(d.capacity && d.capacity > 0 ? { capacity: d.capacity } : {}),
             entityId: createId(),
           }
         : {}),
       locked: false,
     };
-    dispatch(actions.addObject(object));
+    if (kind === 'DOOR' || kind === 'WINDOW' || kind === 'ENTRANCE') {
+      const nearest = objects.filter((item) => item.type === 'WALL' && !item.variant).map((wall) => {
+        const horizontal = Math.abs(wall.width) >= Math.abs(wall.height);
+        const center = horizontal ? wall.y + wall.height / 2 : wall.x + wall.width / 2;
+        return { wall, horizontal, distance: Math.abs((horizontal ? y + object.height / 2 : x + object.width / 2) - center) };
+      }).sort((a, b) => a.distance - b.distance)[0];
+      if (nearest && nearest.distance <= 100 && (nearest.horizontal ? nearest.wall.width : nearest.wall.height) >= object.width + 50) {
+        const { wall, horizontal } = nearest;
+        const openingSize = object.width;
+        const start = horizontal ? wall.x : wall.y;
+        const end = start + (horizontal ? wall.width : wall.height);
+        const center = Math.max(start + openingSize / 2, Math.min(end - openingSize / 2, horizontal ? x + object.width / 2 : y + object.width / 2));
+        const cutStart = center - openingSize / 2;
+        const cutEnd = center + openingSize / 2;
+        const replacement = objects.filter((item) => item.id !== wall.id);
+        if (cutStart - start >= 25) replacement.push({ ...wall, id: createId(), ...(horizontal ? { width: cutStart - start } : { y: wall.y, height: cutStart - start }) });
+        if (end - cutEnd >= 25) replacement.push({ ...wall, id: createId(), ...(horizontal ? { x: cutEnd, width: end - cutEnd } : { y: cutEnd, height: end - cutEnd }) });
+        if (horizontal) { object.x = center - object.width / 2; object.y = wall.y + (wall.height - object.height) / 2; }
+        else { object.x = wall.x + (wall.width - object.height) / 2; object.y = center - object.width / 2; object.rotation = 90; }
+        dispatch(actions.replaceObjectsAndAdd({ objects: replacement, object }));
+      } else {
+        dispatch(actions.addObject(object));
+      }
+    } else {
+      dispatch(actions.addObject(object));
+    }
     setSaved(false);
     setToast(
-      `${object.type === 'TABLE' ? `Table ${object.tableNumber}` : object.name} added`,
+      `${object.type === 'TABLE' ? `${object.name}` : object.name} added`,
     );
     window.setTimeout(() => setToast(''), 1800);
   };
@@ -170,6 +215,21 @@ export function ArchitectPage() {
       return;
     }
     add(kind, point);
+  };
+  const addAsset = (asset: PolyHavenAsset) => {
+    const number = objects.filter((object) => object.type === 'TABLE').length + 1;
+    const width = 125;
+    const height = 100;
+    const center = { x: (size.width / 2 - pan.x) / zoom, y: (size.height / 2 - pan.y) / zoom };
+    const object: CanvasObject = {
+      id: createId(), type: 'TABLE', variant: 'POLYHAVEN', assetId: asset.id,
+      name: asset.name, x: clampToFloor(center.x - width / 2, FLOOR_WIDTH - width, snapping),
+      y: clampToFloor(center.y - height / 2, FLOOR_HEIGHT - height, snapping),
+      width, height, rotation: 0, fill: '#cbb38c', shape: 'RECTANGLE',
+      tableNumber: String(number).padStart(2, '0'), capacity: 4, entityId: createId(), locked: false,
+    };
+    dispatch(actions.addObject(object));
+    setSaved(false);
   };
   const saveLayout = async (status: 'DRAFT' | 'PUBLISHED' = 'DRAFT') => {
     try {
@@ -332,6 +392,9 @@ export function ArchitectPage() {
           selectedId={selectedId}
           onAdd={add}
           onSelect={(id) => dispatch(actions.select(id))}
+          savedAssets={savedAssets}
+          onSaveAsset={(asset) => setSavedAssets((current) => current.some((item) => item.id === asset.id) ? current : [...current, asset])}
+          onAddAsset={addAsset}
         />
         <CanvasViewport
           size={size}
@@ -345,6 +408,8 @@ export function ArchitectPage() {
           areaRef={areaRef}
           onDrop={dropObject}
           onObjectEdited={() => setSaved(false)}
+          wallMode={wallMode}
+          onWallModeChange={setWallMode}
         />
         <PropertiesPanel
           selected={selected}

@@ -8,6 +8,8 @@ const objectSchema = new Schema(
       enum: ['TABLE', 'WALL', 'DOOR', 'WINDOW', 'ZONE'],
       required: true,
     },
+    variant: String,
+    assetId: String,
     name: { type: String, required: true },
     x: { type: Number, required: true },
     y: { type: Number, required: true },

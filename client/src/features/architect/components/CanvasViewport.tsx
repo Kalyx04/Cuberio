@@ -7,13 +7,13 @@ import {
   type DragEvent,
   type RefObject,
 } from 'react';
-import { Expand, Grid2X2, Minus, MousePointer2, Plus } from 'lucide-react';
+import { BrickWall, Expand, Grid2X2, Minus, MousePointer2, Plus } from 'lucide-react';
 import { Group, Layer, Line, Rect, Stage, Transformer } from 'react-konva';
 import type Konva from 'konva';
 import { useDispatch } from 'react-redux';
 import type { CanvasObject } from '../../../../../shared/layout';
 import { actions, type AppDispatch } from '../../../store';
-import { clampToFloor, FLOOR_HEIGHT, FLOOR_WIDTH, GRID_SIZE, snapToGrid } from '../model';
+import { clampToFloor, createId, FLOOR_HEIGHT, FLOOR_WIDTH, GRID_SIZE, snapToGrid } from '../model';
 import { FloorObjectArtwork } from './FloorObjectArtwork';
 
 type CanvasViewportProps = {
@@ -28,6 +28,8 @@ type CanvasViewportProps = {
   areaRef: RefObject<HTMLDivElement>;
   onDrop: (event: DragEvent<HTMLDivElement>) => void;
   onObjectEdited: () => void;
+  wallMode: boolean;
+  onWallModeChange: (enabled: boolean) => void;
 };
 
 export function CanvasViewport({
@@ -42,6 +44,8 @@ export function CanvasViewport({
   areaRef,
   onDrop,
   onObjectEdited,
+  wallMode,
+  onWallModeChange,
 }: CanvasViewportProps) {
   const dispatch = useDispatch<AppDispatch>();
   const stageRef = useRef<Konva.Stage>(null);
@@ -52,6 +56,19 @@ export function CanvasViewport({
   const stageHeight = Math.max(1, Math.floor(size.height));
   const [dragOver, setDragOver] = useState(false);
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
+  const [wallDrag, setWallDrag] = useState<{ start: { x: number; y: number }; end: { x: number; y: number } } | null>(null);
+
+  const gridCellAt = (clientX: number, clientY: number, bounds: DOMRect) => ({
+    x: Math.max(0, Math.min(FLOOR_WIDTH - GRID_SIZE, Math.floor((clientX - bounds.left - pan.x) / zoom / GRID_SIZE) * GRID_SIZE)),
+    y: Math.max(0, Math.min(FLOOR_HEIGHT - GRID_SIZE, Math.floor((clientY - bounds.top - pan.y) / zoom / GRID_SIZE) * GRID_SIZE)),
+  });
+
+  const wallPreview = wallDrag ? (() => {
+    const dx = wallDrag.end.x - wallDrag.start.x;
+    const dy = wallDrag.end.y - wallDrag.start.y;
+    if (Math.abs(dx) >= Math.abs(dy)) return { x: Math.min(wallDrag.start.x, wallDrag.end.x), y: wallDrag.start.y, width: Math.abs(dx) + GRID_SIZE, height: GRID_SIZE };
+    return { x: wallDrag.start.x, y: Math.min(wallDrag.start.y, wallDrag.end.y), width: GRID_SIZE, height: Math.abs(dy) + GRID_SIZE };
+  })() : null;
 
   const fitFloor = useCallback(() => {
     const availableWidth = Math.max(160, size.width - 72);
@@ -147,9 +164,10 @@ export function CanvasViewport({
           >
             <Grid2X2 size={16} />
           </button>
+          <button className={`tool${wallMode ? ' active' : ''}`} title="Draw connected walls" aria-label="Draw connected walls" aria-pressed={wallMode} onClick={() => onWallModeChange(!wallMode)}><BrickWall size={16} /></button>
         </div>
         <div className="canvas-hint">
-          {spaceDown ? 'Drag to pan' : 'Drag objects to arrange · Drop from the library'}
+          {wallMode ? 'Right-drag across grid cells to place a wall' : spaceDown ? 'Drag to pan' : 'Drag objects to arrange · Drop from the library'}
         </div>
         <div className="zoom-tools">
           <button
@@ -184,7 +202,8 @@ export function CanvasViewport({
       </div>
       <div
         ref={areaRef}
-        className={`canvas-area${dragOver ? ' drag-over' : ''}${dragPan ? ' panning' : ''}`}
+        className={`canvas-area${dragOver ? ' drag-over' : ''}${dragPan ? ' panning' : ''}${wallMode ? ' wall-drawing' : ''}${wallDrag ? Math.abs(wallDrag.end.x - wallDrag.start.x) >= Math.abs(wallDrag.end.y - wallDrag.start.y) ? ' wall-drag-horizontal' : ' wall-drag-vertical' : ''}`}
+        onContextMenu={(event) => { if (wallMode) event.preventDefault(); }}
         onDragOver={(event) => {
           if (
             event.dataTransfer.types.includes('application/x-cuberio-object') ||
@@ -207,20 +226,47 @@ export function CanvasViewport({
           onDrop(event);
         }}
         onMouseDown={(event) => {
+          if (wallMode && event.button === 2) {
+            event.preventDefault();
+            const cell = gridCellAt(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect());
+            setWallDrag({ start: cell, end: cell });
+            return;
+          }
           if (spaceDown && event.button === 0) setDragPan(true);
         }}
         onMouseMove={(event) => {
           const bounds = event.currentTarget.getBoundingClientRect();
+          const cell = gridCellAt(event.clientX, event.clientY, bounds);
           setCursor({
             x: (event.clientX - bounds.left - pan.x) / zoom,
             y: (event.clientY - bounds.top - pan.y) / zoom,
           });
+          if (wallDrag) setWallDrag((current) => current ? { ...current, end: cell } : null);
           if (dragPan)
             dispatch(
               actions.setPan({ x: pan.x + event.movementX, y: pan.y + event.movementY }),
             );
         }}
-        onMouseUp={() => setDragPan(false)}
+        onMouseUp={(event) => {
+          setDragPan(false);
+          if (!wallDrag) return;
+          if (event.button === 2) event.preventDefault();
+          const end = gridCellAt(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect());
+          const dx = end.x - wallDrag.start.x;
+          const dy = end.y - wallDrag.start.y;
+          const horizontal = Math.abs(dx) >= Math.abs(dy);
+          const segment: CanvasObject = {
+            id: createId(), type: 'WALL', name: 'Wall',
+            x: horizontal ? Math.min(wallDrag.start.x, end.x) : wallDrag.start.x,
+            y: horizontal ? wallDrag.start.y : Math.min(wallDrag.start.y, end.y),
+            width: horizontal ? Math.abs(dx) + GRID_SIZE : GRID_SIZE,
+            height: horizontal ? GRID_SIZE : Math.abs(dy) + GRID_SIZE,
+            rotation: 0, fill: '#59615c', locked: false,
+          };
+          dispatch(actions.addObject(segment));
+          onObjectEdited();
+          setWallDrag(null);
+        }}
         onMouseLeave={() => {
           setDragPan(false);
           setCursor(null);
@@ -238,9 +284,7 @@ export function CanvasViewport({
           x={pan.x}
           y={pan.y}
           onWheel={onWheel}
-          onMouseDown={(event) => {
-            if (event.target === event.target.getStage()) dispatch(actions.select(null));
-          }}
+          onMouseDown={(event) => { if (event.target === event.target.getStage()) dispatch(actions.select(null)); }}
         >
           <Layer listening={false}>
             <Rect
@@ -254,8 +298,10 @@ export function CanvasViewport({
               shadowOpacity={0.08}
               stroke="#dfe3dc"
               strokeWidth={1}
+              listening={false}
             />
             {grid && gridLines}
+            {wallPreview && <Rect {...wallPreview} fill="#547461" opacity={0.32} stroke="#547461" strokeWidth={1 / zoom} listening={false} />}
           </Layer>
           <Layer>
             {objects.map((object) => (
@@ -265,12 +311,17 @@ export function CanvasViewport({
                 x={object.x}
                 y={object.y}
                 rotation={object.rotation}
-                draggable={!object.locked}
+                draggable={!object.locked && !(wallMode && object.type === 'WALL')}
                 listening
                 onMouseDown={() => dispatch(actions.select(object.id))}
                 onClick={() => dispatch(actions.select(object.id))}
                 onTap={() => dispatch(actions.select(object.id))}
-                onDragStart={() => dispatch(actions.select(object.id))}
+                onMouseEnter={() => { if (stageRef.current) stageRef.current.container().style.cursor = wallMode ? 'crosshair' : 'move'; }}
+                onMouseLeave={() => { if (stageRef.current) stageRef.current.container().style.cursor = wallMode ? 'crosshair' : 'default'; }}
+                onDragStart={() => {
+                  dispatch(actions.select(object.id));
+                  if (stageRef.current) stageRef.current.container().style.cursor = 'grabbing';
+                }}
                 onDragEnd={(event) => {
                   const boundedX = clampToFloor(
                     event.target.x(),
@@ -286,6 +337,7 @@ export function CanvasViewport({
                   dispatch(
                     actions.moveObject({ id: object.id, x: boundedX, y: boundedY }),
                   );
+                  if (stageRef.current) stageRef.current.container().style.cursor = wallMode ? 'crosshair' : 'move';
                   onObjectEdited();
                 }}
                 onTransformEnd={(event) => {

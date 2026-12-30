@@ -10,6 +10,7 @@ type FloorObjectArtworkProps = {
 type SeatPosition = { x: number; y: number; rotation: number };
 
 function seatPositions(object: CanvasObject): SeatPosition[] {
+  if (object.capacity === 0 || object.variant === 'SOFA_TABLE') return [];
   const count = Math.max(1, Math.min(16, object.capacity ?? 4));
   if (object.shape === 'ROUND') {
     const radius = Math.min(object.width, object.height) / 2 + 13;
@@ -87,7 +88,7 @@ function TableArtwork({ object, selected, zoom }: FloorObjectArtworkProps) {
   const tableStroke = selected ? '#48634f' : '#8f7958';
   const outlineWidth = (selected ? 2.5 : 1.2) / zoom;
   const labelSize = Math.min(object.width * 0.22, 14 / zoom);
-  const seatCount = Math.max(1, Math.min(16, object.capacity ?? 4));
+  const seatCount = object.variant === 'SOFA_TABLE' ? 0 : Math.max(0, Math.min(16, object.capacity ?? 4));
 
   return (
     <>
@@ -141,7 +142,7 @@ function TableArtwork({ object, selected, zoom }: FloorObjectArtworkProps) {
         fill="#3d4039"
       />
       <Text
-        text={`${seatCount} seats`}
+        text={seatCount === 0 ? 'Sofa table' : `${seatCount} ${seatCount === 1 ? 'seat' : 'seats'}`}
         width={object.width}
         y={object.height / 2 + labelSize * 0.25}
         align="center"

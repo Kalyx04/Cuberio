@@ -103,6 +103,11 @@ const editor = createSlice({
       state.future = [];
       state.selectedId = null;
     },
+    replaceObjectsAndAdd(state, action: PayloadAction<{ objects: CanvasObject[]; object: CanvasObject }>) {
+      commit(state);
+      state.objects = [...action.payload.objects, action.payload.object];
+      state.selectedId = action.payload.object.id;
+    },
   },
 });
 export const actions = editor.actions;
