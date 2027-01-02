@@ -4,8 +4,11 @@ import mongoose from 'mongoose';
 import { env } from './config.js';
 import { layoutsRouter } from './routes/layouts.js';
 import { polyhavenRouter } from './routes/polyhaven.js';
+import { authRouter } from './modules/auth/routes.js';
+import { requireAuth } from './modules/auth/requireAuth.js';
 
 const app = express();
+app.set('trust proxy', 1);
 app.use(cors({ origin: env.CLIENT_ORIGIN }));
 app.use(express.json({ limit: '2mb' }));
 app.get('/api/health', (_req, res) =>
@@ -15,7 +18,8 @@ app.get('/api/health', (_req, res) =>
     database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
   }),
 );
-app.use('/api/layouts', layoutsRouter);
+app.use('/api/auth', authRouter);
+app.use('/api/layouts', requireAuth, layoutsRouter);
 app.use('/api/polyhaven', polyhavenRouter);
 app.use(
   (

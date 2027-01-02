@@ -6,6 +6,8 @@ export const canvasObjectSchema = z.object({
   type: z.enum(['TABLE', 'WALL', 'DOOR', 'WINDOW', 'ZONE']),
   variant: z.string().optional(),
   assetId: z.string().optional(),
+  assetPreviewUrl: z.string().url().optional(),
+  assetSource: z.enum(['POLYHAVEN', 'KENNEY', 'QUATERNIUS']).optional(),
   name: z.string().min(1),
   x: z.number().finite(),
   y: z.number().finite(),

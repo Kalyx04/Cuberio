@@ -1,4 +1,5 @@
-import { Circle as KCircle, Group, Line, Rect, Text } from 'react-konva';
+import { useEffect, useState } from 'react';
+import { Circle as KCircle, Group, Image as KImage, Line, Rect, Text } from 'react-konva';
 import type { CanvasObject } from '../../../../../shared/layout';
 
 type FloorObjectArtworkProps = {
@@ -85,6 +86,16 @@ function ChairMarkers({ object }: { object: CanvasObject }) {
 }
 
 function TableArtwork({ object, selected, zoom }: FloorObjectArtworkProps) {
+  const [assetImage, setAssetImage] = useState<HTMLImageElement>();
+  useEffect(() => {
+    setAssetImage(undefined);
+    if (!object.assetPreviewUrl) return;
+    const image = new window.Image();
+    image.crossOrigin = 'anonymous';
+    image.onload = () => setAssetImage(image);
+    image.src = object.assetPreviewUrl;
+    return () => { image.onload = null; };
+  }, [object.assetPreviewUrl]);
   const tableStroke = selected ? '#48634f' : '#8f7958';
   const outlineWidth = (selected ? 2.5 : 1.2) / zoom;
   const labelSize = Math.min(object.width * 0.22, 14 / zoom);
@@ -131,6 +142,7 @@ function TableArtwork({ object, selected, zoom }: FloorObjectArtworkProps) {
           shadowOpacity={0.16}
         />
       )}
+      {assetImage && <KImage image={assetImage} width={object.width} height={object.height} opacity={0.96} listening={false} />}
       <Text
         text={object.tableNumber ?? object.name}
         width={object.width}

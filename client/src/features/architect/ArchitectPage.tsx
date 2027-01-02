@@ -18,7 +18,8 @@ import {
 import { CanvasViewport } from './components/CanvasViewport';
 import { ObjectLibrary } from './components/ObjectLibrary';
 import { PropertiesPanel } from './components/PropertiesPanel';
-export function ArchitectPage() {
+import { authenticatedFetch, type AuthUser } from '../auth/session';
+export function ArchitectPage({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
   const dispatch = useDispatch<AppDispatch>();
   const {
     objects,
@@ -63,7 +64,7 @@ export function ArchitectPage() {
   }, []);
   useEffect(() => {
     let active = true;
-    void fetch(`${api}/layouts`)
+    void authenticatedFetch(`${api}/layouts`)
       .then((response) => {
         if (!response.ok) throw new Error('Could not load saved layouts');
         return response.json() as Promise<SavedLayout[]>;
@@ -222,7 +223,8 @@ export function ArchitectPage() {
     const height = 100;
     const center = { x: (size.width / 2 - pan.x) / zoom, y: (size.height / 2 - pan.y) / zoom };
     const object: CanvasObject = {
-      id: createId(), type: 'TABLE', variant: 'POLYHAVEN', assetId: asset.id,
+      id: createId(), type: 'TABLE', variant: 'ASSET', assetId: asset.id,
+      assetPreviewUrl: asset.thumbnailUrl, assetSource: asset.source,
       name: asset.name, x: clampToFloor(center.x - width / 2, FLOOR_WIDTH - width, snapping),
       y: clampToFloor(center.y - height / 2, FLOOR_HEIGHT - height, snapping),
       width, height, rotation: 0, fill: '#cbb38c', shape: 'RECTANGLE',
@@ -241,7 +243,7 @@ export function ArchitectPage() {
         status,
         ...(layoutId ? { expectedRevision: revision } : {}),
       };
-      const response = await fetch(
+      const response = await authenticatedFetch(
         layoutId ? `${api}/layouts/${layoutId}` : `${api}/layouts`,
         {
           method: layoutId ? 'PUT' : 'POST',
@@ -282,7 +284,7 @@ export function ArchitectPage() {
   const loadSavedLayout = async (id: string) => {
     if (!id) return;
     try {
-      const response = await fetch(`${api}/layouts/${id}`);
+      const response = await authenticatedFetch(`${api}/layouts/${id}`);
       if (!response.ok) throw new Error('Could not load layout');
       const item = (await response.json()) as SavedLayout;
       dispatch(actions.replaceObjects(item.objects));
@@ -339,6 +341,8 @@ export function ArchitectPage() {
           <span className="pill">DRAFT</span>
         </div>
         <div className="top-actions">
+          <span className="signed-in-email">{user.email}</span>
+          <button className="sign-out-btn" onClick={onLogout}>Sign out</button>
           <span className={`save-state ${saved ? '' : 'dirty'}`}>
             <i />
             {saved ? 'All changes saved' : 'Unsaved changes'}

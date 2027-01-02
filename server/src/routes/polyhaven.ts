@@ -20,6 +20,7 @@ polyhavenRouter.get('/assets', async (req, res, next) => {
         tags: asset.tags ?? [],
         thumbnailUrl: asset.thumbnail_url!,
         sourceUrl: `https://polyhaven.com/a/${id}`,
+        source: 'POLYHAVEN' as const,
       }))
       .filter((asset) => !query || `${asset.name} ${asset.category} ${asset.tags.join(' ')}`.toLowerCase().includes(query))
       .slice(0, 80);

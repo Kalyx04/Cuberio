@@ -24,6 +24,10 @@ The API uses Nodemon to restart when server source, shared schemas, `.env`, or s
 
 ## Current API
 
+- `POST /api/auth/register`
+- `POST /api/auth/login`
+- `GET /api/auth/me`
+
 - `GET /api/health`
 - `GET /api/layouts`
 - `GET /api/layouts/:id`
@@ -36,4 +40,14 @@ returns `409` when another save has changed that layout. Edited layouts
 autosave after about 1.5 seconds. When the API is offline, autosave writes the
 current draft to browser storage.
 
-The POC does not yet have authentication, restaurant membership checks, or tenant isolation. Do not deploy it with real restaurant data until those controls are implemented.
+Layout endpoints require a Bearer access token. Accounts use email and passwords
+of at least 12 characters; passwords are stored as scrypt hashes. Access tokens
+are signed with HS256 and expire after 900 seconds by default. Set `JWT_SECRET`
+to a unique random value of at least 32 characters and adjust `JWT_EXPIRES_IN`
+in seconds (60 seconds to 30 days) for each deployment. The browser keeps the
+token in session storage and signs out when the API rejects an expired token.
+
+Layouts are scoped to the account that created them. Existing layouts without
+an owner are intentionally not exposed to newly created accounts. For a demo,
+use a separate database and sample data. Restaurant membership and team roles
+are not implemented yet.

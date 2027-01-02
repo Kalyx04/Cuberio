@@ -27,6 +27,7 @@ const objectSchema = new Schema(
 );
 const layoutSchema = new Schema(
   {
+    ownerId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     name: { type: String, required: true },
     width: { type: Number, required: true },
     height: { type: Number, required: true },

@@ -3,6 +3,7 @@ import { useEffect, useState, type DragEvent } from 'react';
 import type { CanvasObject } from '../../../../../shared/layout';
 import type { PolyHavenAsset } from '../../../../../shared/assets';
 import { api, objectDragType, objectLibraryItems, type ObjectKind } from '../model';
+import { authenticatedFetch } from '../../auth/session';
 
 type ObjectLibraryProps = {
   objects: CanvasObject[];
@@ -35,7 +36,7 @@ export function ObjectLibrary({
     const timer = window.setTimeout(() => {
       setLoading(true);
       setError('');
-      void fetch(`${api}/polyhaven/assets?q=${encodeURIComponent(query)}`, { signal: controller.signal })
+      void authenticatedFetch(`${api}/polyhaven/assets?q=${encodeURIComponent(query)}`, { signal: controller.signal })
         .then((response) => {
           if (!response.ok) throw new Error('Asset catalog is unavailable. Try again in a moment.');
           return response.json() as Promise<PolyHavenAsset[]>;
